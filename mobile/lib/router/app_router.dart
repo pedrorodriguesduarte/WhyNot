@@ -6,6 +6,7 @@ import 'package:why_not/features/auth/auth_screens.dart';
 import 'package:why_not/features/explore/explore_screen.dart';
 import 'package:why_not/features/home/home_screen.dart';
 import 'package:why_not/features/map/map_screen.dart';
+import 'package:why_not/features/mentor/mentor_review_screen.dart';
 import 'package:why_not/features/mentor/mentor_screen.dart';
 import 'package:why_not/features/missions/mission_screens.dart';
 import 'package:why_not/features/notifications/notifications_screen.dart';
@@ -82,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/mentor', builder: (_, _) => const MentorScreen()),
+      GoRoute(path: '/mentor/reviews', builder: (_, _) => const MentorReviewScreen()),
       GoRoute(path: '/mentor/challenge', builder: (_, _) => const CreateMissionScreen(mentor: true)),
     ],
   );
@@ -89,8 +91,22 @@ final routerProvider = Provider<GoRouter>((ref) {
 
 class _RouterRefresh extends ChangeNotifier {
   _RouterRefresh(this.ref) {
-    ref.listen(sessionProvider, (_, _) => notifyListeners());
+    ref.listen(sessionProvider, (previous, next) {
+      final statusChanged = previous?.status != next.status;
+      final onboardingChanged = previous?.user?.onboardingCompleted != next.user?.onboardingCompleted;
+      if (statusChanged || onboardingChanged) _schedule();
+    });
   }
 
   final Ref ref;
+  bool _scheduled = false;
+
+  void _schedule() {
+    if (_scheduled) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      notifyListeners();
+    });
+  }
 }

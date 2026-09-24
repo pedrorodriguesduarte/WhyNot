@@ -16,6 +16,13 @@ describe("contextual quests", () => {
     assert.equal(challenge.placeLabel, "Loja");
   });
 
+  it("honors a hard request even when the place only has short templates", () => {
+    const challenge = pickChallenge("store", 10, "pt", "HARD");
+    assert.equal(challenge.difficulty, "HARD");
+    assert.ok(challenge.estimatedMinutes >= 15);
+    assert.match(challenge.rules, /difícil/i);
+  });
+
   it("maps old and new place names", () => {
     assert.equal(resolvePlace("mercado"), "store");
     assert.equal(resolvePlace("home"), "home");

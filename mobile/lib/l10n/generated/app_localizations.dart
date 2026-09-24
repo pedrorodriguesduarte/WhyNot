@@ -217,7 +217,7 @@ abstract class AppLocalizations {
   /// No description provided for @sourceAppHint.
   ///
   /// In en, this message translates to:
-  /// **'Generated now, for the time and place you have.'**
+  /// **'Generated now. You pick the time, place, and difficulty.'**
   String get sourceAppHint;
 
   /// No description provided for @sourceMentorTitle.
@@ -237,6 +237,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mission in play'**
   String get liveMission;
+
+  /// No description provided for @pendingReviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting on a mentor'**
+  String get pendingReviewTitle;
+
+  /// No description provided for @pendingReviewBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Proof sent. XP lands when a mentor validates it.'**
+  String get pendingReviewBody;
+
+  /// No description provided for @validateMissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Validate missions'**
+  String get validateMissions;
+
+  /// No description provided for @reviewsProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {goal} today'**
+  String reviewsProgress(int done, int goal);
+
+  /// No description provided for @approveProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Validate'**
+  String get approveProof;
+
+  /// No description provided for @rejectProof.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get rejectProof;
+
+  /// No description provided for @reviewEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No proofs waiting right now.'**
+  String get reviewEmpty;
+
+  /// No description provided for @mentorDuty.
+  ///
+  /// In en, this message translates to:
+  /// **'Every mentor validates at least 5 missions a day.'**
+  String get mentorDuty;
 
   /// No description provided for @noMentorMissions.
   ///
@@ -261,6 +309,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Finish a quest to start your log.'**
   String get recentEmpty;
+
+  /// No description provided for @pickDifficulty.
+  ///
+  /// In en, this message translates to:
+  /// **'How hard?'**
+  String get pickDifficulty;
 
   /// No description provided for @howLong.
   ///
@@ -832,6 +886,18 @@ abstract class AppLocalizations {
   /// **'Sign in'**
   String get signIn;
 
+  /// No description provided for @noAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'No account yet? '**
+  String get noAccount;
+
+  /// No description provided for @createOneNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Create one now'**
+  String get createOneNow;
+
   /// No description provided for @createAccount.
   ///
   /// In en, this message translates to:
@@ -1227,6 +1293,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not yet'**
   String get mentorNotYet;
+
+  /// No description provided for @mentorOnlyCreates.
+  ///
+  /// In en, this message translates to:
+  /// **'Only mentors can create missions.'**
+  String get mentorOnlyCreates;
+
+  /// No description provided for @mentorListTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mentors'**
+  String get mentorListTitle;
+
+  /// No description provided for @mentorListEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No active mentors right now.'**
+  String get mentorListEmpty;
+
+  /// No description provided for @becomeMentorNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Become a mentor right now'**
+  String get becomeMentorNow;
+
+  /// No description provided for @becomeMentorPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'{price} a month'**
+  String becomeMentorPrice(String price);
 
   /// No description provided for @mentorActiveHint.
   ///

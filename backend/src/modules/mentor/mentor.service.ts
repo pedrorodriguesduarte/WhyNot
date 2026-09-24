@@ -29,6 +29,36 @@ function presentMentor(mentor: { type: "LOTTERY" | "PREMIUM"; status: string; st
   };
 }
 
+export async function listActiveMentors() {
+  const now = new Date();
+  const rows = await prisma.mentor.findMany({
+    where: {
+      status: "ACTIVE",
+      OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+    },
+    include: {
+      user: { select: { id: true, name: true, username: true, avatarUrl: true, level: true, xp: true, completedMissionsCount: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  const seen = new Set<string>();
+  const items = [];
+  for (const row of rows) {
+    if (seen.has(row.userId)) continue;
+    seen.add(row.userId);
+    items.push({
+      id: row.user.id,
+      name: row.user.name,
+      username: row.user.username,
+      avatarUrl: row.user.avatarUrl,
+      level: row.user.level,
+      xp: row.user.xp,
+      completedMissionsCount: row.user.completedMissionsCount,
+    });
+  }
+  return { items };
+}
+
 export async function mentorStatus(userId: string) {
   const mentor = await getActiveMentor(userId);
   const created = await prisma.mission.findMany({
@@ -38,6 +68,11 @@ export async function mentorStatus(userId: string) {
   const communityCompletions = created.length
     ? await prisma.missionCompletion.count({ where: { missionId: { in: created.map((item) => item.id) } } })
     : 0;
+  const today = new Date();
+  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const reviewsToday = await prisma.missionReview.count({
+    where: { reviewerId: userId, createdAt: { gte: start } },
+  });
 
   return {
     active: Boolean(mentor),
@@ -46,6 +81,8 @@ export async function mentorStatus(userId: string) {
     endsAt: mentor?.endsAt ?? null,
     createdMissions: created.length,
     communityCompletions,
+    reviewsToday,
+    reviewsGoal: 5,
     premiumPriceCents: await getNumber("mentor_premium_price_cents", 3990),
     lotteryPercent: await getNumber("mentor_lottery_percent", 10),
   };

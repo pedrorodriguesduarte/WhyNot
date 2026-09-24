@@ -40,18 +40,47 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  MissionModel? _active;
+  List<MissionModel> _openMissions = [];
   List<CategoryModel> _categories = [];
   List<HistoryItem> _history = [];
   List<AchievementModel> _achievements = [];
   bool _loadingMission = true;
   bool _asking = false;
   bool _offline = false;
+  GoRouter? _router;
+  String? _path;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final router = GoRouter.of(context);
+    if (!identical(_router, router)) {
+      _router?.routerDelegate.removeListener(_onRoute);
+      _router = router;
+      _path = router.routeInformationProvider.value.uri.path;
+      router.routerDelegate.addListener(_onRoute);
+    }
+  }
+
+  @override
+  void dispose() {
+    _router?.routerDelegate.removeListener(_onRoute);
+    super.dispose();
+  }
+
+  void _onRoute() {
+    final router = _router;
+    if (router == null || !mounted) return;
+    final path = router.routeInformationProvider.value.uri.path;
+    final previous = _path;
+    _path = path;
+    if (path == '/home' && previous != null && previous != '/home') _load();
   }
 
   Future<void> _load() async {
@@ -60,51 +89,54 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     try {
       final api = ref.read(apiProvider);
       final user = await api.me();
-      final results = await Future.wait([
-        api.activeMission(),
-        api.categories(),
-        api.history(),
-        api.achievements(),
-      ]);
-      final active = results[0] as MissionModel?;
-      final categories = results[1] as List<CategoryModel>;
-      final history = results[2] as List<HistoryItem>;
-      final achievements = results[3] as List<AchievementModel>;
+      final active = await api.activeMissions();
       ref.read(sessionProvider.notifier).setUser(user);
-      if (active != null) await ref.read(localCacheProvider).saveMission(active);
-      await ref.read(localCacheProvider).saveHistory(history);
       if (!mounted) return;
       setState(() {
-        _active = active;
-        _categories = categories;
-        _history = history;
-        _achievements = achievements;
+        _openMissions = active;
         _loadingMission = false;
         _offline = false;
       });
+      try {
+        final results = await Future.wait([
+          api.categories(),
+          api.history(),
+          api.achievements(),
+        ]);
+        final categories = results[0] as List<CategoryModel>;
+        final history = results[1] as List<HistoryItem>;
+        final achievements = results[2] as List<AchievementModel>;
+        await ref.read(localCacheProvider).saveHistory(history);
+        if (!mounted) return;
+        setState(() {
+          _categories = categories;
+          _history = history;
+          _achievements = achievements;
+        });
+      } on ApiException {
+        final cachedHistory = await ref.read(localCacheProvider).readHistory();
+        if (!mounted) return;
+        if (cachedHistory.isNotEmpty) setState(() => _history = cachedHistory);
+      }
     } on ApiException catch (error) {
-      final cached = await ref.read(localCacheProvider).readMission();
-      final cachedHistory = await ref.read(localCacheProvider).readHistory();
       if (!mounted) return;
       setState(() {
-        _active = cached ?? _active;
-        _history = cachedHistory.isEmpty ? _history : cachedHistory;
+        _openMissions = [];
         _loadingMission = false;
         _offline = error.isNetwork;
       });
     }
   }
 
-  Future<void> _openLive() async {
-    if (_active == null) return;
-    await context.push('/mission', extra: _active);
+  Future<void> _openLive(MissionModel mission) async {
+    await context.push('/mission', extra: mission);
     if (mounted) _load();
   }
 
   Future<void> _openRequested(MissionModel mission) async {
     await ref.read(localCacheProvider).saveMission(mission);
     if (!mounted) return;
-    setState(() => _active = mission);
+    setState(() => _openMissions = [mission, ..._openMissions.where((item) => item.assignmentId != mission.assignmentId)]);
     await context.push('/mission', extra: mission);
     if (mounted) _load();
   }
@@ -117,9 +149,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (_) => const _OriginSheet(),
     );
     if (origin == null || !mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
 
     if (origin == _QuestOrigin.app) {
-      final request = await showModalBottomSheet<(int, String)>(
+      final request = await showModalBottomSheet<(int, String, String)>(
         context: context,
         isScrollControlled: true,
         backgroundColor: AppColors.surface,
@@ -127,15 +161,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         builder: (_) => const _RequestSheet(),
       );
       if (request == null || !mounted) return;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
       setState(() => _asking = true);
+      MissionModel? mission;
       try {
-        final mission = await ref.read(apiProvider).requestMission(minutes: request.$1, place: request.$2);
-        await _openRequested(mission);
+        mission = await ref.read(apiProvider).requestMission(minutes: request.$1, place: request.$2, difficulty: request.$3);
       } on ApiException catch (error) {
         if (mounted) showAppMessage(context, error.message);
       } finally {
         if (mounted) setState(() => _asking = false);
       }
+      if (mission != null && mounted) await _openRequested(mission);
       return;
     }
 
@@ -147,15 +184,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       builder: (_) => const _MentorSheet(),
     );
     if (picked == null || !mounted) return;
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
     setState(() => _asking = true);
+    MissionModel? mission;
     try {
-      final mission = await ref.read(apiProvider).offerMission(picked.id);
-      await _openRequested(mission);
+      mission = await ref.read(apiProvider).offerMission(picked.id);
     } on ApiException catch (error) {
       if (mounted) showAppMessage(context, error.message);
     } finally {
       if (mounted) setState(() => _asking = false);
     }
+    if (mission != null && mounted) await _openRequested(mission);
   }
 
   List<(String, IconData)> get _shortcuts {
@@ -237,11 +277,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   OfflineBanner(visible: _offline),
                   const SizedBox(height: 22),
                   _ProgressLane(user: user),
+                  if (user.mentor.active) ...[
+                    const SizedBox(height: 14),
+                    _MentorDuty(onOpen: () => context.push('/mentor/reviews')),
+                  ],
                   const SizedBox(height: 18),
-                  if (_active != null)
+                  for (final mission in _openMissions)
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 14),
-                      child: _LiveStrip(onOpen: _openLive),
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _LiveStrip(mission: mission, onOpen: () => _openLive(mission)),
                     ),
                   if (_loadingMission)
                     const Padding(
@@ -366,7 +410,8 @@ class _MiniStat extends StatelessWidget {
 }
 
 class _LiveStrip extends StatelessWidget {
-  const _LiveStrip({required this.onOpen});
+  const _LiveStrip({required this.mission, required this.onOpen});
+  final MissionModel mission;
   final VoidCallback onOpen;
 
   @override
@@ -393,8 +438,48 @@ class _LiveStrip extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Expanded(child: Text(l10n.liveMission, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
+            Expanded(
+              child: Text(
+                mission.reviewStatus == 'PENDING' ? l10n.pendingReviewTitle : mission.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ),
             Text(l10n.openQuest, style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MentorDuty extends StatelessWidget {
+  const _MentorDuty({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return GestureDetector(
+      onTap: onOpen,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: AppColors.accent,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.verified_outlined, color: AppColors.background),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.validateMissions,
+                style: const TextStyle(color: AppColors.background, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const Icon(Icons.arrow_forward_rounded, color: AppColors.background, size: 18),
           ],
         ),
       ),
@@ -796,11 +881,19 @@ class _RequestSheet extends StatefulWidget {
 class _RequestSheetState extends State<_RequestSheet> {
   int _minutes = 10;
   String _place = 'street';
+  String _difficulty = 'MEDIUM';
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Padding(
+    final levels = [
+      ('EASY', l10n.difficultyEasy),
+      ('MEDIUM', l10n.difficultyMid),
+      ('HARD', l10n.difficultyHard),
+    ];
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+      child: SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(24, 12, 24, 18 + MediaQuery.paddingOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -809,7 +902,30 @@ class _RequestSheetState extends State<_RequestSheet> {
           Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: AppColors.line, borderRadius: BorderRadius.circular(99)))),
           const SizedBox(height: 20),
           Text(l10n.sourceAppTitle, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 18),
+          Text(l10n.pickDifficulty, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final level in levels)
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: level.$1 == 'HARD' ? 0 : 8),
+                    child: ChoiceChip(
+                      label: SizedBox(width: double.infinity, child: Text(level.$2, textAlign: TextAlign.center)),
+                      selected: _difficulty == level.$1,
+                      onSelected: (_) => setState(() => _difficulty = level.$1),
+                      selectedColor: AppColors.accent,
+                      labelStyle: TextStyle(color: _difficulty == level.$1 ? AppColors.background : AppColors.white, fontWeight: FontWeight.w800),
+                      backgroundColor: AppColors.surfaceHigh,
+                      side: const BorderSide(color: AppColors.line),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 22),
           Text(l10n.howLong, style: const TextStyle(fontSize: 15, color: AppColors.muted)),
           const SizedBox(height: 14),
           SingleChildScrollView(
@@ -856,8 +972,9 @@ class _RequestSheetState extends State<_RequestSheet> {
             ],
           ),
           const SizedBox(height: 22),
-          WhyNotButton(label: l10n.generateQuest, icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.of(context).pop((_minutes, _place))),
+          WhyNotButton(label: l10n.generateQuest, icon: Icons.arrow_forward_rounded, onPressed: () => Navigator.of(context).pop((_minutes, _place, _difficulty))),
         ],
+      ),
       ),
     );
   }

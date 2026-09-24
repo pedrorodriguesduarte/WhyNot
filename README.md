@@ -1,28 +1,107 @@
 # WHY NOT?
 
-Aplicativo de missões para sair da rotina. O usuário recebe um desafio, decide se topa, comprova e ganha XP.
+Missões curtas para sair da rotina. A pessoa pede um desafio, escolhe se vem do app ou de um mentor, comprova com foto ou vídeo e sobe de nível.
 
-Este repositório tem o MVP completo:
+O repositório junta o app, a API e a landing. O banco guarda usuários, missões, XP e conquistas. Os preços e as regras de nível ficam em configuração, não espalhados no código do app.
 
-- app Flutter (Android e iOS)
-- API Node.js, Express e TypeScript
-- PostgreSQL com Prisma
-- autenticação JWT
-- missões, XP, níveis, conquistas
-- criação de missões e desafios de mentor
-- sorteio mensal de mentores
-- pulo de missão e Mentor Premium em modo de pagamento simulado
-- estrutura pronta para Firebase Cloud Messaging e um gateway real
+[Documentação da API](docs/API.md)
 
-## Requisitos
+## Arquitetura
 
-- Node.js 22+
-- Docker
-- Flutter com Dart 3.11+ (neste computador o SDK está em `~/Downloads/Flutter Download/flutter`)
+```mermaid
+flowchart LR
+  subgraph clientes
+    App["App Flutter\niOS e Android"]
+    Web["Landing\nReact + Vite"]
+  end
 
-## Subir o banco e a API
+  API["API Express\nTypeScript · :3333"]
+  DB[("PostgreSQL\nPrisma")]
+  Files["Uploads\nfoto e vídeo"]
+  Push["FCM\nopcional"]
 
-Na raiz do projeto:
+  App -->|"JWT · Dio"| API
+  API --> DB
+  API --> Files
+  API -.-> Push
+```
+
+O app fala só com a API. A landing é uma página pública e não autentica ninguém. O PostgreSQL sobe pelo Docker na porta **5433**.
+
+### App
+
+Flutter, Riverpod e go_router. O idioma segue o do aparelho: inglês, português ou espanhol.
+
+| Aba | O que faz |
+| --- | --- |
+| Início | Perfil, XP e o pedido de missão |
+| Explorar | Jogadores e missões ranqueadas |
+| + | Criar uma missão |
+| Medalhas | Conquistas, rank e ranking |
+| Você | Perfil, histórico e mentor |
+
+Pedir uma missão abre duas portas: **missão do app** (tempo + lugar) ou **missão de mentor** (catálogo). A missão em si só aparece depois do pedido.
+
+### API
+
+Node.js, Express e TypeScript. Cada área mora em `backend/src/modules`.
+
+| Rota | Módulo |
+| --- | --- |
+| `/auth` | Cadastro, login, refresh e senha |
+| `/users` | Perfil, preferências, histórico e conquistas |
+| `/missions` | Pedido, aceite, prova, nota e pulo |
+| `/mentor` | Status, desafios e criação de mentor |
+| `/payments` | Pulo e Mentor Premium |
+| `/uploads` | Foto e vídeo |
+| `/notifications` | Caixa do app |
+| `/internal` | Sorteio mensal e moderação, com segredo de cron |
+
+O access token dura 15 minutos. O refresh dura 30 dias. Erros voltam assim:
+
+```json
+{ "error": { "code": "MISSION_EXPIRED", "message": "O tempo dessa missão acabou." } }
+```
+
+### Dados
+
+Prisma. O fluxo de uma missão passa por três registros: o desafio (`Mission`), a oferta para uma pessoa (`MissionAssignment`) e a conclusão (`MissionCompletion`), que pode levar nota de 1 a 5.
+
+Conquistas usam critério no banco: quantidade de missões, dias seguidos, dificuldade, categoria, XP ou mentor. As **5 primeiras pessoas** a fechar **500 dias seguidos** entram no mural e ganham o ícone exclusivo.
+
+## Loop
+
+```mermaid
+sequenceDiagram
+  participant P as Pessoa
+  participant App as App
+  participant API as API
+
+  P->>App: Solicitar missão
+  App->>P: App ou mentor
+  App->>API: POST /missions/request ou /missions/:id/offer
+  API-->>App: Missão oferecida
+  P->>App: Aceitar e enviar prova
+  App->>API: POST /missions/:id/complete
+  API-->>App: XP, nível e conquistas
+```
+
+Lugares aceitos no pedido: `street`, `home`, `store`, `cafe`, `park`, `work`, `campus`, `mall`, `transit`, `restaurant`. A API também entende apelidos em português, como `casa` e `rua`.
+
+## Pastas
+
+```text
+.
+├── mobile/     app Flutter
+├── backend/    API, Prisma e seed
+├── web/        landing React
+├── docs/       contrato da API
+└── docker-compose.yml
+```
+
+## Subir localmente
+
+Node.js 22+, Docker e Flutter com Dart 3.11+.
 
 ```bash
 docker compose up -d
@@ -34,11 +113,7 @@ npm run seed
 npm run dev
 ```
 
-A API sobe em `http://localhost:3333`.
-
-`npm test` cobre o cálculo de nível e a revisão de segurança das missões.
-
-## Subir o app
+A API fica em `http://localhost:3333`. `npm test` cobre nível, moderação e o banco de desafios.
 
 ```bash
 cd mobile
@@ -46,7 +121,15 @@ flutter pub get
 flutter run --dart-define=API_URL=http://localhost:3333
 ```
 
-No emulador Android use `http://10.0.2.2:3333`. Em um celular físico, use o IP da máquina na rede local. O iOS Simulator fala com `localhost`.
+No emulador Android use `http://10.0.2.2:3333`. No iOS Simulator, `localhost` funciona. Em um celular físico, use o IP da máquina na rede.
+
+Landing:
+
+```bash
+cd web
+npm install
+npm run dev
+```
 
 ## Contas de teste
 
@@ -54,59 +137,18 @@ Senha de todas: `whynot123`
 
 | E-mail | Papel |
 | --- | --- |
-| ana@whynot.app | Usuária com histórico e XP |
+| ana@whynot.app | Histórico e XP |
 | leo@whynot.app | Mentor Premium |
-| bia@whynot.app | Criou uma missão da comunidade |
+| bia@whynot.app | Missão da comunidade |
 
-Há dez usuários no seed, 26 missões do sistema, uma de mentor e uma da comunidade.
+O seed também cria outros jogadores, o catálogo de missões e as conquistas.
 
-## Fluxo principal
+## O que fica configurável
 
-1. Entrar ou criar conta.
-2. Escolher categorias, tempo e se a localização pode ser usada.
-3. Na home, tocar em **WHY NOT?**
-4. Aceitar a missão.
-5. Comprovar com foto, GPS, confirmação ou a combinação pedida.
-6. Receber XP e, quando couber, uma conquista.
+Preço do pulo, Mentor Premium, percentual do sorteio e XP por dificuldade vivem em `AppConfig`. O app lê `GET /config/public`. O nível usa base 400 e passo 100.
 
-Se a localização for negada, o app continua com missões que não dependem de GPS. O GPS só é pedido na hora da missão.
+`PAYMENT_PROVIDER=mock` confirma a compra sem cobrar. Sem gateway real, a API recusa a confirmação em vez de marcar como pago. O ponto de extensão é `backend/src/modules/payments/payments.service.ts`.
 
-## Preços, XP e sorteio
+Sem as variáveis do Firebase, o aviso fica só dentro do app. Com a conta de serviço, a API envia push pelo FCM.
 
-Nada disso fica espalhado no app. Os valores vivem em `AppConfig`, no banco:
-
-- pulo de missão: R$ 1,99
-- Mentor Premium: R$ 39,90
-- sorteio: 10% dos usuários ativos, uma vez por mês
-- XP por dificuldade do sistema: 50, 100, 200 e 300
-
-Para mudar, atualize a linha em `AppConfig`. A interface lê `GET /config/public`.
-
-O nível usa `level_xp_base` (400) e `level_xp_step` (100). No nível 12 a barra pede 1.500 XP.
-
-## Pagamentos
-
-`PAYMENT_PROVIDER=mock` confirma a compra sem cobrar. O registro fica em `Payment` e, no pulo, também em `SkipTransaction`. Com `stripe` ou `mercadopago` sem integração, a confirmação responde que o pagamento está indisponível.
-
-O ponto de extensão é `backend/src/modules/payments/payments.service.ts`.
-
-## Mentor
-
-- Premium: `POST /payments/create` com `MENTOR_PREMIUM` e depois `POST /payments/:id/confirm`.
-- Sorteio: `POST /internal/mentor/lottery` com o header `x-cron-secret`. Roda uma vez por mês, sem repetir a mesma pessoa naquele sorteio, e avisa quem foi escolhido.
-
-## Firebase
-
-Sem as variáveis `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL` e `FIREBASE_PRIVATE_KEY`, as notificações ficam só no app. Com a conta de serviço preenchida, a API envia push pelo FCM HTTP v1. No Flutter, `lib/core/services/push_service.dart` marca onde o token do dispositivo deve ser registrado.
-
-## Mapa
-
-A tela de mapa é um mock funcional: posição, destino quando a missão tem coordenada, distância e uma linha entre os dois. Troque `MapScreen` por Google Maps ou Mapbox quando houver chave.
-
-## Segurança das missões
-
-Texto com invasão, violência, arma, autolesão ou exposição de alguém sem consentimento é recusado. A lista está em `backend/src/lib/moderation.ts` e existe um endpoint interno de moderação manual.
-
-## Documentação da API
-
-Veja [docs/API.md](docs/API.md).
+Texto de missão com violência, arma, invasão ou exposição de alguém sem consentimento é recusado em `backend/src/lib/moderation.ts`.

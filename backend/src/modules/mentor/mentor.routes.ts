@@ -2,12 +2,19 @@ import { Router } from "express";
 import { z } from "zod";
 import { asyncHandler } from "../../middleware/asyncHandler";
 import { currentUserId, requireAuth } from "../../middleware/auth";
-import { createUserMission, listMentorChallenges } from "../missions/missions.service";
+import { createUserMission, listMentorChallenges, listPendingReviews, reviewSubmission } from "../missions/missions.service";
 import * as mentor from "./mentor.service";
 
 export const mentorRouter = Router();
 
 mentorRouter.use(requireAuth);
+
+mentorRouter.get(
+  "/mentors",
+  asyncHandler(async (_req, res) => {
+    res.json(await mentor.listActiveMentors());
+  }),
+);
 
 mentorRouter.get(
   "/status",
@@ -21,6 +28,21 @@ mentorRouter.post(
   asyncHandler(async (req, res) => {
     const { createPayment } = await import("../payments/payments.service");
     res.status(201).json(await createPayment(currentUserId(req), "MENTOR_PREMIUM"));
+  }),
+);
+
+mentorRouter.get(
+  "/reviews",
+  asyncHandler(async (req, res) => {
+    res.json(await listPendingReviews(currentUserId(req)));
+  }),
+);
+
+mentorRouter.post(
+  "/reviews/:assignmentId",
+  asyncHandler(async (req, res) => {
+    const body = z.object({ decision: z.enum(["APPROVED", "REJECTED"]) }).parse(req.body);
+    res.json(await reviewSubmission(currentUserId(req), req.params.assignmentId, body.decision));
   }),
 );
 

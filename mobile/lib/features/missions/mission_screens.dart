@@ -110,7 +110,9 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
                   Text(l10n.timeLeft(_remaining(mission.expiresAt, l10n.timeUp)), style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 1)),
                 ],
                 const SizedBox(height: 28),
-                if (mission.assignmentStatus == 'OFFERED')
+                if (mission.reviewStatus == 'PENDING')
+                  Text(l10n.pendingReviewBody, style: const TextStyle(color: AppColors.accent, height: 1.4))
+                else if (mission.assignmentStatus == 'OFFERED')
                   WhyNotButton(label: l10n.acceptQuest, icon: Icons.arrow_forward_rounded, loading: _busy, onPressed: _accept)
                 else if (mission.assignmentStatus == 'ACCEPTED')
                   WhyNotButton(label: l10n.sendProof, icon: Icons.arrow_forward_rounded, onPressed: () => context.push('/proof', extra: mission))
@@ -120,7 +122,7 @@ class _MissionScreenState extends ConsumerState<MissionScreen> {
                   const SizedBox(height: 12),
                   WhyNotButton(label: l10n.openMap, secondary: true, onPressed: () => context.push('/map', extra: mission)),
                 ],
-                if (mission.assignmentId != null) ...[
+                if (mission.assignmentId != null && mission.reviewStatus != 'PENDING') ...[
                   const SizedBox(height: 12),
                   WhyNotButton(label: l10n.skipQuest, secondary: true, onPressed: () => context.push('/skip', extra: mission)),
                 ],
@@ -324,11 +326,14 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Spacer(),
-              Text(l10n.questClear, style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 1)),
+              Text(result.pendingReview ? l10n.pendingReviewTitle : l10n.questClear, style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700, letterSpacing: 1)),
               const SizedBox(height: 12),
               Text(result.title, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, height: 1.15)),
               const SizedBox(height: 18),
-              Text('+${formatInt(result.xpAwarded)} XP', style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, color: AppColors.accent)),
+              Text(
+                result.pendingReview ? l10n.pendingReviewBody : '+${formatInt(result.xpAwarded)} XP',
+                style: TextStyle(fontSize: result.pendingReview ? 18 : 44, fontWeight: FontWeight.w700, color: AppColors.accent, height: 1.35),
+              ),
               const SizedBox(height: 8),
               Text(l10n.level(result.user.level), style: const TextStyle(color: AppColors.muted)),
               if (result.unlocked.isNotEmpty) ...[
@@ -338,6 +343,9 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
                 for (final item in result.unlocked) Text(item.name, style: const TextStyle(fontSize: 18)),
               ],
               const SizedBox(height: 32),
+              if (result.pendingReview)
+                WhyNotButton(label: l10n.navHome, onPressed: () => context.go('/home'))
+              else ...[
               Text(l10n.rateMission, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(l10n.rateHint, style: const TextStyle(color: AppColors.muted)),
@@ -357,6 +365,7 @@ class _ResultScreenState extends ConsumerState<ResultScreen> {
               ),
               const Spacer(),
               WhyNotButton(label: l10n.rateContinue, icon: Icons.arrow_forward_rounded, loading: _busy, onPressed: _submit),
+              ],
             ],
           ),
         ),
@@ -402,14 +411,9 @@ class _SkipScreenState extends ConsumerState<SkipScreen> {
     try {
       final api = ref.read(apiProvider);
       final payment = await api.createPayment('SKIP', assignmentId: assignmentId);
-      final confirmed = await api.confirmPayment(payment.id);
-      final next = confirmed['mission'];
+      await api.confirmPayment(payment.id);
       if (!mounted) return;
-      if (next is Map<String, dynamic>) {
-        context.go('/mission', extra: MissionModel.fromJson(next));
-      } else {
-        context.go('/home');
-      }
+      context.go('/home');
     } on ApiException catch (error) {
       if (mounted) showAppMessage(context, error.message);
     } finally {
@@ -473,7 +477,6 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
   bool _loading = true;
   bool _saving = false;
   bool _enabled = true;
-  bool _isMentor = false;
   String? _error;
 
   @override
@@ -496,14 +499,12 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
       final api = ref.read(apiProvider);
       final categories = await api.categories();
       final config = await api.config();
-      final user = ref.read(sessionProvider).user;
       if (!mounted) return;
       setState(() {
         _categories = categories;
         _category = categories.isEmpty ? null : categories.first.slug;
         _enabled = config.userMissionCreationEnabled || widget.mentor;
-        _isMentor = user?.mentor.active ?? false;
-        _difficulty = widget.mentor ? 'MENTOR' : 'EASY';
+        _difficulty = 'MENTOR';
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -524,7 +525,7 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
         'proofType': _proof,
         'xpReward': ?xp,
         'rules': ?(_rules.text.trim().isEmpty ? null : _rules.text.trim()),
-      }, mentor: widget.mentor);
+      }, mentor: true);
       final user = await ref.read(apiProvider).me();
       ref.read(sessionProvider.notifier).setUser(user);
       if (!mounted) return;
@@ -543,9 +544,17 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final difficulties = widget.mentor ? const ['EASY', 'MEDIUM', 'HARD', 'MENTOR'] : const ['EASY', 'MEDIUM', 'HARD'];
+    final mentorUser = widget.mentor || (ref.watch(sessionProvider).user?.mentor.active ?? false);
+    if (!mentorUser) return const _MentorGate();
+    final difficulties = const ['EASY', 'MEDIUM', 'HARD', 'MENTOR'];
     return Scaffold(
-      appBar: widget.mentor ? AppBar(title: Text(l10n.mentorChallenge)) : null,
+      appBar: AppBar(
+        title: Text(l10n.mentorChallenge),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => context.go('/home'),
+        ),
+      ),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
@@ -556,13 +565,9 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
                     : ListView(
                         padding: const EdgeInsets.fromLTRB(24, 12, 24, 32),
                         children: [
-                          Text(widget.mentor ? l10n.mentorChallenge : l10n.createMission, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+                          Text(l10n.mentorChallenge, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
                           const SizedBox(height: 8),
                           Text(l10n.createHint, style: const TextStyle(color: AppColors.muted)),
-                          if (!widget.mentor && _isMentor) ...[
-                            const SizedBox(height: 16),
-                            WhyNotButton(label: l10n.createMentorCta, secondary: true, onPressed: () => context.push('/mentor/challenge')),
-                          ],
                           const SizedBox(height: 20),
                           TextField(controller: _title, decoration: InputDecoration(labelText: l10n.fieldTitle)),
                           const SizedBox(height: 12),
@@ -624,6 +629,148 @@ class _CreateMissionScreenState extends ConsumerState<CreateMissionScreen> {
                         ],
                       ),
       ),
+    );
+  }
+}
+
+class _MentorGate extends ConsumerStatefulWidget {
+  const _MentorGate();
+
+  @override
+  ConsumerState<_MentorGate> createState() => _MentorGateState();
+}
+
+class _MentorGateState extends ConsumerState<_MentorGate> {
+  List<PublicUser> _mentors = [];
+  String _price = '';
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final api = ref.read(apiProvider);
+      final mentors = await api.activeMentors();
+      final config = await api.config();
+      if (!mounted) return;
+      setState(() {
+        _mentors = mentors;
+        _price = config.mentorPremiumPrice.label;
+        _loading = false;
+        _error = null;
+      });
+    } on ApiException catch (error) {
+      if (mounted) setState(() { _error = error.message; _loading = false; });
+    }
+  }
+
+  Future<void> _buy() async {
+    setState(() => _busy = true);
+    try {
+      final api = ref.read(apiProvider);
+      final payment = await api.createPayment('MENTOR_PREMIUM');
+      await api.confirmPayment(payment.id);
+      final user = await api.me();
+      ref.read(sessionProvider.notifier).setUser(user);
+    } on ApiException catch (error) {
+      if (mounted) showAppMessage(context, error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => context.go('/home'),
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
+          : _error != null
+              ? ErrorPanel(message: _error!, onRetry: _load)
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+                  children: [
+                    Text(l10n.mentorOnlyCreates, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, height: 1.1)),
+                    const SizedBox(height: 22),
+                    Text(l10n.mentorListTitle, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.muted)),
+                    const SizedBox(height: 10),
+                    if (_mentors.isEmpty)
+                      Text(l10n.mentorListEmpty, style: const TextStyle(color: AppColors.muted))
+                    else
+                      for (final person in _mentors)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.line),
+                            ),
+                            child: Row(
+                              children: [
+                                CircleAvatar(
+                                  radius: 18,
+                                  backgroundColor: AppColors.surfaceHigh,
+                                  child: Text(person.firstName.isEmpty ? 'M' : person.firstName[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(person.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      Text('@${person.username}', style: const TextStyle(color: AppColors.accent, fontSize: 12, fontWeight: FontWeight.w700)),
+                                    ],
+                                  ),
+                                ),
+                                Text(l10n.level(person.level), style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 64,
+                      child: FilledButton(
+                        onPressed: _busy ? null : _buy,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          foregroundColor: AppColors.background,
+                          disabledBackgroundColor: AppColors.accent,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(99)),
+                        ),
+                        child: _busy
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.background),
+                              )
+                            : Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(l10n.becomeMentorNow, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                                  if (_price.isNotEmpty)
+                                    Text(l10n.becomeMentorPrice(_price), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
     );
   }
 }

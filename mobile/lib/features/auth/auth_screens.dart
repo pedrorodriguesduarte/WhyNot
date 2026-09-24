@@ -89,9 +89,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: TextButton(onPressed: () => context.push('/forgot'), child: Text(AppLocalizations.of(context).forgotPassword)),
             ),
             const SizedBox(height: 12),
-            WhyNotButton(label: AppLocalizations.of(context).createAccount, onPressed: () => context.push('/register')),
-            const SizedBox(height: 12),
-            WhyNotButton(label: AppLocalizations.of(context).signIn, secondary: true, loading: _loading, onPressed: _submit),
+            WhyNotButton(label: AppLocalizations.of(context).signIn, loading: _loading, onPressed: _submit),
+            const SizedBox(height: 18),
+            Center(
+              child: TextButton(
+                onPressed: () => context.push('/register'),
+                child: Text.rich(
+                  TextSpan(
+                    text: AppLocalizations.of(context).noAccount,
+                    style: const TextStyle(color: AppColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
+                    children: [
+                      TextSpan(
+                        text: AppLocalizations.of(context).createOneNow,
+                        style: const TextStyle(color: AppColors.accent, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

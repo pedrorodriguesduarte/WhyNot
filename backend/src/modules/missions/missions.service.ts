@@ -6,17 +6,14 @@ import { distanceMeters } from "../../lib/geo";
 import { reviewMissionText } from "../../lib/moderation";
 import { prisma } from "../../lib/prisma";
 import { progressFromTotalXp } from "../../lib/xp";
-import {
-  announceAchievements,
-  applyAchievementBonus,
-  awardAchievements,
-  evaluateAchievements,
-  presentAchievement,
-} from "../achievements/achievements.service";
+import { awardAchievements } from "../achievements/achievements.service";
 import { pickChallenge, type PlaceSlug } from "../../lib/challenges";
 import type { AppLocale } from "../../lib/locale";
 import { getActiveMentor } from "../mentor/mentor.service";
+import { notifyUser } from "../../lib/notify";
 import { getProfile } from "../users/users.service";
+
+const MENTOR_DAILY_GOAL = 5;
 
 const missionInclude = { category: true } satisfies Prisma.MissionInclude;
 
@@ -83,6 +80,7 @@ export async function toMissionDto(
     rules: mission.rules,
     status: mission.status,
     assignmentStatus: assignment?.status ?? null,
+    reviewStatus: assignment?.reviewStatus ?? null,
     expiresAt: assignment?.expiresAt ?? null,
     offeredAt: assignment?.offeredAt ?? null,
     completionsCount: stats?.completionsCount ?? 0,
@@ -91,30 +89,57 @@ export async function toMissionDto(
   };
 }
 
+async function penalizeExpired(userId: string, xpReward: number) {
+  const penalty = Math.max(20, xpReward);
+  const { base, step } = await getLevelConfig();
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const nextXp = Math.max(0, user.xp - penalty);
+  const progress = progressFromTotalXp(nextXp, base, step);
+  await prisma.user.update({
+    where: { id: userId },
+    data: { xp: nextXp, level: progress.level },
+  });
+  return penalty;
+}
+
 async function expireIfNeeded(assignment: AssignmentWithMission) {
+  if (assignment.reviewStatus === "PENDING") return false;
   if (
     assignment.status === "ACCEPTED" &&
     assignment.expiresAt &&
     assignment.expiresAt.getTime() < Date.now()
   ) {
     await prisma.missionAssignment.update({ where: { id: assignment.id }, data: { status: "EXPIRED" } });
+    const lost = await penalizeExpired(assignment.userId, assignment.mission.xpReward);
+    audit({
+      userId: assignment.userId,
+      action: "MISSION_EXPIRED",
+      entity: "MissionAssignment",
+      entityId: assignment.id,
+      metadata: { xpLost: lost },
+    });
     return true;
   }
   return false;
 }
 
-export async function getOpenAssignment(userId: string) {
+export async function listOpenAssignments(userId: string) {
   const rows = await prisma.missionAssignment.findMany({
     where: { userId, status: { in: ["OFFERED", "ACCEPTED"] } },
     include: { mission: { include: missionInclude } },
     orderBy: { offeredAt: "desc" },
   });
-
+  const open = [];
   for (const row of rows) {
     const expired = await expireIfNeeded(row);
-    if (!expired) return row;
+    if (!expired) open.push(row);
   }
-  return null;
+  return open;
+}
+
+export async function getOpenAssignment(userId: string) {
+  const open = await listOpenAssignments(userId);
+  return open[0] ?? null;
 }
 
 async function findCandidates(filters: {
@@ -140,11 +165,6 @@ async function findCandidates(filters: {
 }
 
 export async function offerRandom(userId: string) {
-  const current = await getOpenAssignment(userId);
-  if (current) {
-    return { mission: await toMissionDto(current.mission, current), alreadyActive: true };
-  }
-
   const preference = await prisma.userPreference.findUnique({
     where: { userId },
     include: { categories: true },
@@ -191,17 +211,15 @@ export async function offerRandom(userId: string) {
   return { mission: await toMissionDto(assignment.mission, assignment), alreadyActive: false };
 }
 
-export async function requestMission(userId: string, input: { minutes: number; place: PlaceSlug; locale?: AppLocale }) {
-  const current = await getOpenAssignment(userId);
-  if (current) {
-    return { mission: await toMissionDto(current.mission, current), alreadyActive: true };
-  }
-
-  const challenge = pickChallenge(input.place, input.minutes, input.locale ?? "en");
+export async function requestMission(
+  userId: string,
+  input: { minutes: number; place: PlaceSlug; difficulty: "EASY" | "MEDIUM" | "HARD"; locale?: AppLocale },
+) {
+  const challenge = pickChallenge(input.place, input.minutes, input.locale ?? "en", input.difficulty);
   const category = await prisma.missionCategory.findUnique({ where: { slug: challenge.category } });
   if (!category) throw new AppError(500, "CATEGORY_MISSING", "Categoria da missão não encontrada.");
 
-  const difficulty = challenge.estimatedMinutes <= 8 ? "EASY" : challenge.estimatedMinutes <= 15 ? "MEDIUM" : "HARD";
+  const difficulty = input.difficulty;
   const xpReward = await xpForDifficulty(difficulty, 50);
   const proofType = challenge.proof;
   const flags = proofFlags(proofType);
@@ -234,10 +252,6 @@ export async function requestMission(userId: string, input: { minutes: number; p
 }
 
 export async function offerCatalogMission(userId: string, missionId: string) {
-  const current = await getOpenAssignment(userId);
-  if (current) {
-    return { mission: await toMissionDto(current.mission, current), alreadyActive: true };
-  }
   const mission = await prisma.mission.findFirst({
     where: { id: missionId, status: "ACTIVE", source: { in: ["MENTOR", "SYSTEM"] } },
     include: missionInclude,
@@ -303,8 +317,8 @@ export async function completeMission(
 ) {
   const assignment = await findOwnedAssignment(userId, id);
   if (!assignment) throw new AppError(404, "MISSION_NOT_FOUND", "Missão não encontrada.");
-  if (assignment.status === "COMPLETED") {
-    throw new AppError(409, "MISSION_ALREADY_FINISHED", "Essa missão já foi concluída.");
+  if (assignment.status === "COMPLETED" || assignment.reviewStatus === "PENDING") {
+    throw new AppError(409, "MISSION_ALREADY_FINISHED", "Essa missão já foi enviada para validação.");
   }
   if (assignment.status !== "ACCEPTED") {
     throw new AppError(409, "MISSION_NOT_ACCEPTED", "Aceite a missão antes de comprovar.");
@@ -345,75 +359,42 @@ export async function completeMission(
     }
   }
 
-  const xpAwarded =
-    mission.source === "SYSTEM" ? await xpForDifficulty(mission.difficulty, mission.xpReward) : mission.xpReward;
-  const { base, step } = await getLevelConfig();
-
-  const result = await prisma.$transaction(async (tx) => {
-    await tx.missionProof.create({
-      data: {
-        assignmentId: assignment.id,
-        userId,
-        type: mission.proofType,
-        photoUrl: input.photoUrl,
-        videoUrl: input.videoUrl,
-        note: input.note,
-        latitude: input.latitude,
-        longitude: input.longitude,
-      },
-    });
-    const completion = await tx.missionCompletion.create({
-      data: {
-        userId,
-        missionId: mission.id,
-        assignmentId: assignment.id,
-        xpAwarded,
-        categoryName: mission.category.name,
-        difficulty: mission.difficulty,
-        missionCode: mission.code,
-        missionTitle: mission.title,
-      },
-    });
-    await tx.missionAssignment.update({
-      where: { id: assignment.id },
-      data: { status: "COMPLETED", completedAt: new Date(), xpAwarded },
-    });
-    const user = await tx.user.findUniqueOrThrow({ where: { id: userId } });
-    const progress = progressFromTotalXp(user.xp + xpAwarded, base, step);
-    await tx.user.update({
-      where: { id: userId },
-      data: {
-        xp: user.xp + xpAwarded,
-        level: progress.level,
-        completedMissionsCount: { increment: 1 },
-      },
-    });
-    const unlocked = await evaluateAchievements(tx, userId);
-    await applyAchievementBonus(tx, userId, unlocked);
-    return { completion, unlocked };
+  await prisma.missionProof.create({
+    data: {
+      assignmentId: assignment.id,
+      userId,
+      type: mission.proofType,
+      photoUrl: input.photoUrl,
+      videoUrl: input.videoUrl,
+      note: input.note,
+      latitude: input.latitude,
+      longitude: input.longitude,
+    },
   });
-
-  await announceAchievements(userId, result.unlocked);
+  await prisma.missionAssignment.update({
+    where: { id: assignment.id },
+    data: { reviewStatus: "PENDING" },
+  });
   audit({
     userId,
-    action: "MISSION_COMPLETED",
+    action: "MISSION_SUBMITTED",
     entity: "MissionAssignment",
     entityId: assignment.id,
-    metadata: { xpAwarded },
   });
 
   return {
-    xpAwarded,
+    pendingReview: true,
+    xpAwarded: 0,
     completion: {
-      id: result.completion.id,
-      missionCode: result.completion.missionCode,
-      missionTitle: result.completion.missionTitle,
-      categoryName: result.completion.categoryName,
-      difficulty: result.completion.difficulty,
-      xpAwarded: result.completion.xpAwarded,
-      completedAt: result.completion.completedAt,
+      id: assignment.id,
+      missionCode: mission.code,
+      missionTitle: mission.title,
+      categoryName: mission.category.name,
+      difficulty: mission.difficulty,
+      xpAwarded: 0,
+      completedAt: new Date(),
     },
-    unlockedAchievements: result.unlocked.map((item) => presentAchievement(item, new Date())),
+    unlockedAchievements: [],
     user: await getProfile(userId),
   };
 }
@@ -440,13 +421,7 @@ export async function markSkipped(userId: string, assignmentId: string, amountCe
     entityId: assignment.id,
     metadata: { amountCents, paymentId },
   });
-
-  try {
-    return await offerRandom(userId);
-  } catch (error) {
-    if (error instanceof AppError && error.code === "NO_MISSION") return null;
-    throw error;
-  }
+  return null;
 }
 
 async function nextCode() {
@@ -476,11 +451,9 @@ export async function createUserMission(
   },
   mentor: boolean,
 ) {
-  if (mentor) {
-    const active = await getActiveMentor(userId);
-    if (!active) throw new AppError(403, "MENTOR_REQUIRED", "Apenas mentores podem criar este desafio.");
-  } else if (!(await getBoolean("user_mission_creation_enabled", true))) {
-    throw new AppError(403, "CREATION_DISABLED", "A criação de missões está desativada no momento.");
+  const activeMentor = await getActiveMentor(userId);
+  if (!activeMentor) {
+    throw new AppError(403, "MENTOR_REQUIRED", "Só um mentor cria missões.");
   }
   if (!mentor && input.difficulty === "MENTOR") {
     throw new AppError(403, "MENTOR_REQUIRED", "A dificuldade Mentor é exclusiva de mentores.");
@@ -704,4 +677,115 @@ export async function moderateMission(id: string, status: "ACTIVE" | "REJECTED",
     },
   });
   return { mission: await toMissionDto(updated) };
+}
+
+function startOfToday() {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+export async function mentorReviewSummary(userId: string) {
+  const doneToday = await prisma.missionReview.count({
+    where: { reviewerId: userId, createdAt: { gte: startOfToday() } },
+  });
+  return { doneToday, goal: MENTOR_DAILY_GOAL };
+}
+
+export async function listPendingReviews(userId: string) {
+  const mentor = await getActiveMentor(userId);
+  if (!mentor) throw new AppError(403, "MENTOR_REQUIRED", "Só um mentor ativo valida missões.");
+  const rows = await prisma.missionAssignment.findMany({
+    where: { reviewStatus: "PENDING", userId: { not: userId } },
+    include: {
+      user: { select: { name: true, username: true } },
+      mission: { include: missionInclude },
+      proof: true,
+    },
+    orderBy: { offeredAt: "asc" },
+    take: 30,
+  });
+  const summary = await mentorReviewSummary(userId);
+  return {
+    ...summary,
+    items: rows.map((row) => ({
+      assignmentId: row.id,
+      playerName: row.user.name,
+      username: row.user.username,
+      title: row.mission.title,
+      description: row.mission.description,
+      proofType: row.proof?.type ?? row.mission.proofType,
+      photoUrl: row.proof?.photoUrl ?? null,
+      videoUrl: row.proof?.videoUrl ?? null,
+    })),
+  };
+}
+
+export async function reviewSubmission(userId: string, assignmentId: string, decision: "APPROVED" | "REJECTED") {
+  const mentor = await getActiveMentor(userId);
+  if (!mentor) throw new AppError(403, "MENTOR_REQUIRED", "Só um mentor ativo valida missões.");
+  const assignment = await prisma.missionAssignment.findUnique({
+    where: { id: assignmentId },
+    include: { mission: { include: missionInclude }, proof: true },
+  });
+  if (!assignment || assignment.reviewStatus !== "PENDING") {
+    throw new AppError(404, "MISSION_NOT_FOUND", "Essa prova não está na fila.");
+  }
+  if (assignment.userId === userId) {
+    throw new AppError(403, "MENTOR_REQUIRED", "Você não valida a própria missão.");
+  }
+
+  await prisma.missionReview.create({
+    data: { assignmentId, reviewerId: userId, decision },
+  });
+
+  if (decision === "REJECTED") {
+    await prisma.missionProof.deleteMany({ where: { assignmentId } });
+    await prisma.missionAssignment.update({
+      where: { id: assignmentId },
+      data: { reviewStatus: "REJECTED" },
+    });
+    await notifyUser({
+      userId: assignment.userId,
+      type: "MISSION",
+      title: "Prova recusada",
+      body: `Um mentor não validou "${assignment.mission.title}". Envie outra prova antes do tempo acabar.`,
+    });
+    return { ...(await mentorReviewSummary(userId)), decision };
+  }
+
+  const mission = assignment.mission;
+  const xpAwarded = mission.source === "SYSTEM" ? await xpForDifficulty(mission.difficulty, mission.xpReward) : mission.xpReward;
+  const { base, step } = await getLevelConfig();
+  await prisma.$transaction(async (tx) => {
+    await tx.missionCompletion.create({
+      data: {
+        userId: assignment.userId,
+        missionId: mission.id,
+        assignmentId: assignment.id,
+        xpAwarded,
+        categoryName: mission.category.name,
+        difficulty: mission.difficulty,
+        missionCode: mission.code,
+        missionTitle: mission.title,
+      },
+    });
+    await tx.missionAssignment.update({
+      where: { id: assignment.id },
+      data: { status: "COMPLETED", reviewStatus: "APPROVED", completedAt: new Date(), xpAwarded },
+    });
+    const player = await tx.user.findUniqueOrThrow({ where: { id: assignment.userId } });
+    const progress = progressFromTotalXp(player.xp + xpAwarded, base, step);
+    await tx.user.update({
+      where: { id: assignment.userId },
+      data: { xp: player.xp + xpAwarded, level: progress.level, completedMissionsCount: { increment: 1 } },
+    });
+  });
+  await awardAchievements(assignment.userId);
+  await notifyUser({
+    userId: assignment.userId,
+    type: "MISSION",
+    title: "Missão validada",
+    body: `"${mission.title}" valeu +${xpAwarded} XP.`,
+  });
+  return { ...(await mentorReviewSummary(userId)), decision, xpAwarded };
 }

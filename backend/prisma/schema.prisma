@@ -97,6 +97,7 @@ model User {
   resetTokens        PasswordResetToken[]
   assignments        MissionAssignment[]
   completions        MissionCompletion[]
+  mentorReviews      MissionReview[]        @relation("MentorReviews")
   createdMissions    Mission[]              @relation("MissionAuthor")
   createdMissionMeta UserCreatedMission[]   @relation("UserCreatedMeta")
   achievements       UserAchievement[]
@@ -223,16 +224,31 @@ model MissionAssignment {
   acceptedAt  DateTime?
   expiresAt   DateTime?
   completedAt DateTime?
-  skippedAt   DateTime?
-  xpAwarded   Int?
-  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  mission     Mission          @relation(fields: [missionId], references: [id])
-  proof       MissionProof?
-  completion  MissionCompletion?
-  skip        SkipTransaction?
+  skippedAt    DateTime?
+  xpAwarded    Int?
+  reviewStatus String?
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission      Mission          @relation(fields: [missionId], references: [id])
+  proof        MissionProof?
+  completion   MissionCompletion?
+  skip         SkipTransaction?
+  reviews      MissionReview[]
 
   @@index([userId, status])
   @@index([missionId])
+}
+
+model MissionReview {
+  id           String            @id @default(uuid())
+  assignmentId String
+  reviewerId   String
+  decision     String
+  createdAt    DateTime          @default(now())
+  assignment   MissionAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  reviewer     User              @relation("MentorReviews", fields: [reviewerId], references: [id])
+
+  @@index([reviewerId, createdAt])
+  @@index([assignmentId])
 }
 
 model MissionProof {

@@ -52,6 +52,7 @@ missionsRouter.post(
       .object({
         minutes: z.number().int().min(5).max(90),
         place: z.string().min(2).max(32),
+        difficulty: z.enum(["EASY", "MEDIUM", "HARD"]),
       })
       .parse(req.body);
     const place = resolvePlace(body.place);
@@ -62,6 +63,7 @@ missionsRouter.post(
     res.json(await missions.requestMission(currentUserId(req), {
       minutes: body.minutes,
       place,
+      difficulty: body.difficulty,
       locale: parseLocale(req.headers["accept-language"]),
     }));
   }),
@@ -70,8 +72,9 @@ missionsRouter.post(
 missionsRouter.get(
   "/active",
   asyncHandler(async (req, res) => {
-    const current = await missions.getOpenAssignment(currentUserId(req));
-    res.json({ mission: current ? await missions.toMissionDto(current.mission, current) : null });
+    const open = await missions.listOpenAssignments(currentUserId(req));
+    const items = await Promise.all(open.map((row) => missions.toMissionDto(row.mission, row)));
+    res.json({ mission: items[0] ?? null, items });
   }),
 );
 
@@ -147,9 +150,10 @@ missionsRouter.post(
   "/:id/skip",
   asyncHandler(async (req, res) => {
     const { createPayment } = await import("../payments/payments.service");
-    const assignment = await missions.getOpenAssignment(currentUserId(req));
+    const open = await missions.listOpenAssignments(currentUserId(req));
     const requested = req.params.id;
-    if (!assignment || (assignment.id !== requested && assignment.missionId !== requested)) {
+    const assignment = open.find((item) => item.id === requested || item.missionId === requested);
+    if (!assignment) {
       res.status(404).json({ error: { code: "MISSION_NOT_FOUND", message: "Missão não encontrada." } });
       return;
     }

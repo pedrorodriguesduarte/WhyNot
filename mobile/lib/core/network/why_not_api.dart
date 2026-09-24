@@ -122,13 +122,18 @@ class WhyNotApi {
     });
   }
 
-  Future<MissionModel?> activeMission() {
+  Future<List<MissionModel>> activeMissions() {
     return _guard(() async {
       final response = await _client.dio.get('/missions/active');
-      final mission = (response.data as Map<String, dynamic>)['mission'];
-      if (mission == null) return null;
-      return MissionModel.fromJson(mission as Map<String, dynamic>);
+      final data = response.data as Map<String, dynamic>;
+      final items = data['items'] as List? ?? (data['mission'] == null ? [] : [data['mission']]);
+      return items.map((item) => MissionModel.fromJson(item as Map<String, dynamic>)).toList();
     });
+  }
+
+  Future<MissionModel?> activeMission() async {
+    final items = await activeMissions();
+    return items.isEmpty ? null : items.first;
   }
 
   Future<MissionModel> randomMission() {
@@ -138,13 +143,36 @@ class WhyNotApi {
     });
   }
 
-  Future<MissionModel> requestMission({required int minutes, required String place}) {
+  Future<MissionModel> requestMission({required int minutes, required String place, required String difficulty}) {
     return _guard(() async {
       final response = await _client.dio.post('/missions/request', data: {
         'minutes': minutes,
         'place': place,
+        'difficulty': difficulty,
       });
       return MissionModel.fromJson((response.data as Map<String, dynamic>)['mission'] as Map<String, dynamic>);
+    });
+  }
+
+  Future<Map<String, dynamic>> mentorReviews() {
+    return _guard(() async {
+      final response = await _client.dio.get('/mentor/reviews');
+      return response.data as Map<String, dynamic>;
+    });
+  }
+
+  Future<void> reviewMission(String assignmentId, String decision) {
+    return _guard(() async {
+      await _client.dio.post('/mentor/reviews/$assignmentId', data: {'decision': decision});
+    });
+  }
+
+  Future<List<PublicUser>> activeMentors() {
+    return _guard(() async {
+      final response = await _client.dio.get('/mentor/mentors');
+      return ((response.data as Map<String, dynamic>)['items'] as List)
+          .map((item) => PublicUser.fromJson(item as Map<String, dynamic>))
+          .toList();
     });
   }
 

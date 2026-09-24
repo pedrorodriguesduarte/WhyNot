@@ -415,17 +415,56 @@ export function resolvePlace(value: string): PlaceSlug | null {
   return ALIASES[key] ?? null;
 }
 
-export function pickChallenge(place: PlaceSlug, minutes: number, locale: AppLocale = "en") {
-  const pool = bank[place].filter((item) => item.minutes <= minutes);
-  const list = pool.length > 0 ? pool : [...bank[place]].sort((a, b) => a.minutes - b.minutes).slice(0, 1);
+export type QuestDifficulty = "EASY" | "MEDIUM" | "HARD";
+
+function tierOf(minutes: number): QuestDifficulty {
+  if (minutes <= 8) return "EASY";
+  if (minutes <= 12) return "MEDIUM";
+  return "HARD";
+}
+
+const DIFFICULTY_FLOOR: Record<QuestDifficulty, number> = { EASY: 5, MEDIUM: 10, HARD: 15 };
+
+const INTENSITY: Record<QuestDifficulty, Record<AppLocale, string>> = {
+  EASY: {
+    en: "Light version. One clear proof is enough.",
+    pt: "Versão leve. Uma prova clara basta.",
+    es: "Versión ligera. Una prueba clara basta.",
+  },
+  MEDIUM: { en: "", pt: "", es: "" },
+  HARD: {
+    en: "Hard mode: do it in two different spots before you record.",
+    pt: "Modo difícil: faça em dois pontos diferentes antes de gravar.",
+    es: "Modo difícil: hazlo en dos puntos distintos antes de grabar.",
+  },
+};
+
+export function pickChallenge(
+  place: PlaceSlug,
+  minutes: number,
+  locale: AppLocale = "en",
+  difficulty?: QuestDifficulty,
+) {
+  const all = bank[place];
+  const fitting = all.filter((item) => item.minutes <= minutes);
+  const base = fitting.length > 0 ? fitting : [...all].sort((a, b) => a.minutes - b.minutes).slice(0, 1);
+  const matched = difficulty ? base.filter((item) => tierOf(item.minutes) === difficulty) : base;
+  const list = matched.length > 0 ? matched : base;
   const picked = list[Math.floor(Math.random() * list.length)];
   const localized = locale === "en" ? null : QUEST_I18N[picked.title]?.[locale];
+  const chosen = difficulty ?? tierOf(picked.minutes);
+  const floor = DIFFICULTY_FLOOR[chosen];
+  const rules = localized?.rules ?? picked.rules;
+  const spice = INTENSITY[chosen][locale];
   return {
     ...picked,
     title: localized?.title ?? picked.title,
     description: localized?.description ?? picked.description,
-    rules: localized?.rules ?? picked.rules,
-    estimatedMinutes: Math.min(minutes, Math.max(picked.minutes, 5)),
+    rules: spice ? `${rules} ${spice}` : rules,
+    difficulty: chosen,
+    estimatedMinutes: difficulty
+      ? Math.max(floor, Math.min(minutes, picked.minutes))
+      : Math.min(minutes, Math.max(picked.minutes, 5)),
     place,
     placeLabel: pickCopy(locale, PLACE_I18N[place]),
   };

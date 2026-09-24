@@ -134,6 +134,7 @@ class MissionModel {
     this.locationLabel,
     this.rules,
     this.assignmentStatus,
+    this.reviewStatus,
     this.expiresAt,
     this.completionsCount = 0,
     this.averageRating,
@@ -163,6 +164,7 @@ class MissionModel {
   final bool isMentorChallenge;
   final String? rules;
   final String? assignmentStatus;
+  final String? reviewStatus;
   final DateTime? expiresAt;
   final int completionsCount;
   final double? averageRating;
@@ -197,6 +199,7 @@ class MissionModel {
       isMentorChallenge: json['isMentorChallenge'] == true,
       rules: json['rules'] as String?,
       assignmentStatus: json['assignmentStatus'] as String?,
+      reviewStatus: json['reviewStatus'] as String?,
       expiresAt: json['expiresAt'] == null ? null : DateTime.tryParse(json['expiresAt'].toString()),
       completionsCount: (json['completionsCount'] as num?)?.toInt() ?? 0,
       averageRating: (json['averageRating'] as num?)?.toDouble(),
@@ -426,6 +429,7 @@ class CompletionResult {
     required this.unlocked,
     required this.title,
     this.completionId,
+    this.pendingReview = false,
   });
 
   final int xpAwarded;
@@ -433,6 +437,7 @@ class CompletionResult {
   final List<AchievementModel> unlocked;
   final String title;
   final String? completionId;
+  final bool pendingReview;
 
   factory CompletionResult.fromJson(Map<String, dynamic> json) {
     final completion = json['completion'] as Map<String, dynamic>? ?? {};
@@ -444,6 +449,7 @@ class CompletionResult {
           .toList(),
       title: completion['missionTitle'] as String? ?? 'Missão',
       completionId: completion['id'] as String?,
+      pendingReview: json['pendingReview'] == true,
     );
   }
 }

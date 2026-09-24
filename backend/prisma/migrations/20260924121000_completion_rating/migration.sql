@@ -1,0 +1,1 @@
+ALTER TABLE "MissionCompletion" ADD COLUMN IF NOT EXISTS "rating" INTEGER;

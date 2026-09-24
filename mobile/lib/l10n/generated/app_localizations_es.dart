@@ -72,7 +72,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get sourceAppHint =>
-      'Se genera ahora, para el tiempo y el lugar que tienes.';
+      'Se genera ahora. Eliges tiempo, lugar y dificultad.';
 
   @override
   String get sourceMentorTitle => 'Misión de mentor';
@@ -82,6 +82,33 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get liveMission => 'Misión en curso';
+
+  @override
+  String get pendingReviewTitle => 'En la fila del mentor';
+
+  @override
+  String get pendingReviewBody =>
+      'La prueba fue enviada. El XP entra cuando un mentor la valide.';
+
+  @override
+  String get validateMissions => 'Validar misiones';
+
+  @override
+  String reviewsProgress(int done, int goal) {
+    return '$done de $goal hoy';
+  }
+
+  @override
+  String get approveProof => 'Validar';
+
+  @override
+  String get rejectProof => 'Rechazar';
+
+  @override
+  String get reviewEmpty => 'Ninguna prueba esperando ahora.';
+
+  @override
+  String get mentorDuty => 'Cada mentor valida al menos 5 misiones al día.';
 
   @override
   String get noMentorMissions => 'No hay misiones de mentor ahora.';
@@ -94,6 +121,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get recentEmpty => 'Termina una quest para empezar el historial.';
+
+  @override
+  String get pickDifficulty => '¿Qué nivel?';
 
   @override
   String get howLong => '¿Cuánto tiempo tienes?';
@@ -399,6 +429,12 @@ class AppLocalizationsEs extends AppLocalizations {
   String get signIn => 'Entrar';
 
   @override
+  String get noAccount => '¡No tengo cuenta! ';
+
+  @override
+  String get createOneNow => 'Crear una ahora';
+
+  @override
   String get createAccount => 'Crear cuenta';
 
   @override
@@ -613,6 +649,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get mentorNotYet => 'Todavía no';
+
+  @override
+  String get mentorOnlyCreates => 'Solo los mentores pueden crear misiones.';
+
+  @override
+  String get mentorListTitle => 'Mentores';
+
+  @override
+  String get mentorListEmpty => 'Ningún mentor activo ahora.';
+
+  @override
+  String get becomeMentorNow => 'Sé mentor ahora mismo';
+
+  @override
+  String becomeMentorPrice(String price) {
+    return '$price al mes';
+  }
 
   @override
   String mentorActiveHint(String type) {

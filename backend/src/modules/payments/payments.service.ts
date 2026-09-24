@@ -5,7 +5,7 @@ import { getNumber } from "../../lib/config";
 import { AppError } from "../../lib/errors";
 import { priceDto } from "../../lib/money";
 import { prisma } from "../../lib/prisma";
-import { getOpenAssignment, markSkipped, toMissionDto } from "../missions/missions.service";
+import { markSkipped } from "../missions/missions.service";
 import { activatePremium } from "../mentor/mentor.service";
 
 function providerFromEnv(): PaymentProvider {
@@ -78,11 +78,10 @@ export async function confirmPayment(userId: string, paymentId: string) {
   if (!payment) throw new AppError(404, "PAYMENT_NOT_FOUND", "Pagamento não encontrado.");
 
   if (payment.status === "MOCK_CONFIRMED" || payment.status === "PAID") {
-    const current = payment.type === "SKIP" ? await getOpenAssignment(userId) : null;
     return {
       payment: presentPayment(payment),
       alreadyConfirmed: true,
-      mission: current ? await toMissionDto(current.mission, current) : null,
+      mission: null,
     };
   }
 
@@ -99,8 +98,8 @@ export async function confirmPayment(userId: string, paymentId: string) {
   if (updated.type === "SKIP") {
     const assignmentId = assignmentFromMetadata(updated);
     if (!assignmentId) throw new AppError(400, "VALIDATION_ERROR", "Pagamento sem missão associada.");
-    const next = await markSkipped(userId, assignmentId, updated.amountCents, updated.id);
-    return { payment: presentPayment(updated), alreadyConfirmed: false, mission: next?.mission ?? null };
+    await markSkipped(userId, assignmentId, updated.amountCents, updated.id);
+    return { payment: presentPayment(updated), alreadyConfirmed: false, mission: null };
   }
 
   const mentor = await activatePremium(userId, updated.id);
