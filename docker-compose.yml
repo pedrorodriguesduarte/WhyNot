@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: whynot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: whynot
+      POSTGRES_PASSWORD: whynot
+      POSTGRES_DB: whynot
+    ports:
+      - "5433:5432"
+    volumes:
+      - whynot_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U whynot -d whynot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  whynot_pg:

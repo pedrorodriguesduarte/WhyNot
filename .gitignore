@@ -1,0 +1,14 @@
+.DS_Store
+backend/node_modules
+backend/dist
+backend/.env
+backend/uploads/*
+!backend/uploads/.gitkeep
+mobile/.dart_tool
+mobile/build
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/android/.gradle
+mobile/ios/Pods
+*.iml

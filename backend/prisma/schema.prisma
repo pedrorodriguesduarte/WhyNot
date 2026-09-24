@@ -1,0 +1,397 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+  MENTOR
+}
+
+enum ProofType {
+  PHOTO
+  GPS
+  CONFIRMATION
+  PHOTO_GPS
+  VIDEO
+}
+
+enum MissionSource {
+  SYSTEM
+  USER
+  MENTOR
+}
+
+enum MissionStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  REJECTED
+  ARCHIVED
+}
+
+enum AssignmentStatus {
+  OFFERED
+  ACCEPTED
+  COMPLETED
+  SKIPPED
+  EXPIRED
+}
+
+enum MentorType {
+  LOTTERY
+  PREMIUM
+}
+
+enum MentorStatus {
+  ACTIVE
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentType {
+  SKIP
+  MENTOR_PREMIUM
+}
+
+enum PaymentStatus {
+  PENDING
+  MOCK_CONFIRMED
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum PaymentProvider {
+  MOCK
+  STRIPE
+  MERCADOPAGO
+}
+
+model User {
+  id                     String    @id @default(uuid())
+  name                   String
+  username               String    @unique
+  email                  String    @unique
+  passwordHash           String
+  birthDate              DateTime  @db.Date
+  avatarUrl              String?
+  xp                     Int       @default(0)
+  level                  Int       @default(1)
+  completedMissionsCount Int       @default(0)
+  createdMissionsCount   Int       @default(0)
+  onboardingCompleted    Boolean   @default(false)
+  fcmToken               String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  preference         UserPreference?
+  refreshTokens      RefreshToken[]
+  resetTokens        PasswordResetToken[]
+  assignments        MissionAssignment[]
+  completions        MissionCompletion[]
+  createdMissions    Mission[]              @relation("MissionAuthor")
+  createdMissionMeta UserCreatedMission[]   @relation("UserCreatedMeta")
+  achievements       UserAchievement[]
+  mentorProfiles     Mentor[]
+  mentorSelections   MentorSelectionEntry[]
+  skipTransactions   SkipTransaction[]
+  payments           Payment[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  proofs             MissionProof[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MissionCategory {
+  id          String                   @id @default(uuid())
+  slug        String                   @unique
+  name        String
+  description String
+  icon        String
+  active      Boolean                  @default(true)
+  sortOrder   Int                      @default(0)
+  missions    Mission[]
+  preferences UserPreferenceCategory[]
+}
+
+model UserPreference {
+  id               String                   @id @default(uuid())
+  userId           String                   @unique
+  availableMinutes Int                      @default(60)
+  maxDistanceKm    Float                    @default(5)
+  locationEnabled  Boolean                  @default(false)
+  difficulty       Difficulty?
+  user             User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  categories       UserPreferenceCategory[]
+}
+
+model UserPreferenceCategory {
+  preferenceId String
+  categoryId   String
+  preference   UserPreference  @relation(fields: [preferenceId], references: [id], onDelete: Cascade)
+  category     MissionCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([preferenceId, categoryId])
+}
+
+model Mission {
+  id                String         @id @default(uuid())
+  code              String         @unique
+  title             String
+  description       String
+  categoryId        String
+  difficulty        Difficulty
+  estimatedMinutes  Int
+  xpReward          Int
+  proofType         ProofType
+  requiresPhoto     Boolean        @default(false)
+  requiresGps       Boolean        @default(false)
+  latitude          Float?
+  longitude         Float?
+  radiusMeters      Int?
+  locationLabel     String?
+  source            MissionSource  @default(SYSTEM)
+  status            MissionStatus  @default(ACTIVE)
+  createdById       String?
+  isMentorChallenge Boolean        @default(false)
+  rules             String?
+  rejectionReason   String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  category          MissionCategory @relation(fields: [categoryId], references: [id])
+  author            User?          @relation("MissionAuthor", fields: [createdById], references: [id])
+  assignments       MissionAssignment[]
+  completions       MissionCompletion[]
+  userCreated       UserCreatedMission?
+
+  @@index([status, source])
+  @@index([categoryId])
+  @@index([createdById])
+}
+
+model UserCreatedMission {
+  id               String    @id @default(uuid())
+  missionId        String    @unique
+  userId           String
+  moderationStatus String    @default("approved")
+  rejectionReason  String?
+  reviewedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  mission          Mission   @relation(fields: [missionId], references: [id], onDelete: Cascade)
+  user             User      @relation("UserCreatedMeta", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model MissionAssignment {
+  id          String           @id @default(uuid())
+  userId      String
+  missionId   String
+  status      AssignmentStatus @default(OFFERED)
+  offeredAt   DateTime         @default(now())
+  acceptedAt  DateTime?
+  expiresAt   DateTime?
+  completedAt DateTime?
+  skippedAt   DateTime?
+  xpAwarded   Int?
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mission     Mission          @relation(fields: [missionId], references: [id])
+  proof       MissionProof?
+  completion  MissionCompletion?
+  skip        SkipTransaction?
+
+  @@index([userId, status])
+  @@index([missionId])
+}
+
+model MissionProof {
+  id           String            @id @default(uuid())
+  assignmentId String            @unique
+  userId       String
+  type         ProofType
+  photoUrl     String?
+  videoUrl     String?
+  note         String?
+  latitude     Float?
+  longitude    Float?
+  createdAt    DateTime          @default(now())
+  assignment   MissionAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id])
+}
+
+model MissionCompletion {
+  id           String            @id @default(uuid())
+  userId       String
+  missionId    String
+  assignmentId String            @unique
+  xpAwarded    Int
+  categoryName String
+  difficulty   Difficulty
+  missionCode  String
+  missionTitle String
+  rating       Int?
+  completedAt  DateTime          @default(now())
+  user         User              @relation(fields: [userId], references: [id])
+  mission      Mission           @relation(fields: [missionId], references: [id])
+  assignment   MissionAssignment @relation(fields: [assignmentId], references: [id])
+
+  @@index([userId, completedAt])
+}
+
+model Achievement {
+  id            String            @id @default(uuid())
+  slug          String            @unique
+  name          String
+  description   String
+  icon          String
+  criteriaType  String
+  criteriaValue Int
+  categorySlug  String?
+  xpBonus       Int               @default(0)
+  active        Boolean           @default(true)
+  users         UserAchievement[]
+}
+
+model UserAchievement {
+  id            String      @id @default(uuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime    @default(now())
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id])
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}
+
+model Mentor {
+  id        String       @id @default(uuid())
+  userId    String
+  type      MentorType
+  status    MentorStatus @default(ACTIVE)
+  startsAt  DateTime
+  endsAt    DateTime?
+  paymentId String?      @unique
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id])
+  payment   Payment?     @relation(fields: [paymentId], references: [id])
+
+  @@index([userId, status])
+}
+
+model MentorSelection {
+  id            String                 @id @default(uuid())
+  period        String                 @unique
+  ranAt         DateTime               @default(now())
+  percentage    Float
+  eligibleCount Int
+  selectedCount Int
+  entries       MentorSelectionEntry[]
+}
+
+model MentorSelectionEntry {
+  id          String          @id @default(uuid())
+  selectionId String
+  userId      String
+  selection   MentorSelection @relation(fields: [selectionId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id])
+
+  @@unique([selectionId, userId])
+}
+
+model SkipTransaction {
+  id           String            @id @default(uuid())
+  userId       String
+  assignmentId String            @unique
+  paymentId    String?           @unique
+  amountCents  Int
+  currency     String            @default("BRL")
+  createdAt    DateTime          @default(now())
+  user         User              @relation(fields: [userId], references: [id])
+  assignment   MissionAssignment @relation(fields: [assignmentId], references: [id])
+  payment      Payment?          @relation(fields: [paymentId], references: [id])
+}
+
+model Payment {
+  id          String          @id @default(uuid())
+  userId      String
+  type        PaymentType
+  amountCents Int
+  currency    String          @default("BRL")
+  status      PaymentStatus   @default(PENDING)
+  provider    PaymentProvider @default(MOCK)
+  providerRef String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  user        User            @relation(fields: [userId], references: [id])
+  skip        SkipTransaction?
+  mentor      Mentor?
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  title     String
+  body      String
+  type      String
+  readAt    DateTime?
+  data      Json?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  user      User?    @relation(fields: [userId], references: [id])
+
+  @@index([action, createdAt])
+}
+
+model AppConfig {
+  key         String   @id
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
