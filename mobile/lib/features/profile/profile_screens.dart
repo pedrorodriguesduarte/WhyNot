@@ -65,6 +65,7 @@ class ProfileScreen extends ConsumerWidget {
             _MenuCard(
               items: [
                 (l10n.history, Icons.history_rounded, () => context.push('/history')),
+                (l10n.validateMissions, Icons.verified_outlined, () => context.push('/reviews')),
                 (l10n.mentor, Icons.workspace_premium_outlined, () => context.push('/mentor')),
                 (l10n.preferences, Icons.tune_rounded, () => context.push('/settings')),
                 (l10n.notifications, Icons.notifications_none_rounded, () => context.push('/notifications')),

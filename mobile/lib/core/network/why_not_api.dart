@@ -154,16 +154,16 @@ class WhyNotApi {
     });
   }
 
-  Future<Map<String, dynamic>> mentorReviews() {
+  Future<Map<String, dynamic>> pendingReviews() {
     return _guard(() async {
-      final response = await _client.dio.get('/mentor/reviews');
+      final response = await _client.dio.get('/missions/reviews');
       return response.data as Map<String, dynamic>;
     });
   }
 
   Future<void> reviewMission(String assignmentId, String decision) {
     return _guard(() async {
-      await _client.dio.post('/mentor/reviews/$assignmentId', data: {'decision': decision});
+      await _client.dio.post('/missions/reviews/$assignmentId', data: {'decision': decision});
     });
   }
 

@@ -17,7 +17,6 @@ class MentorReviewScreen extends ConsumerStatefulWidget {
 class _MentorReviewScreenState extends ConsumerState<MentorReviewScreen> {
   List<Map<String, dynamic>> _items = [];
   int _done = 0;
-  int _goal = 5;
   bool _loading = true;
   String? _error;
   String? _busyId;
@@ -30,12 +29,11 @@ class _MentorReviewScreenState extends ConsumerState<MentorReviewScreen> {
 
   Future<void> _load() async {
     try {
-      final data = await ref.read(apiProvider).mentorReviews();
+      final data = await ref.read(apiProvider).pendingReviews();
       if (!mounted) return;
       setState(() {
         _items = ((data['items'] as List?) ?? []).cast<Map<String, dynamic>>();
         _done = (data['doneToday'] as num?)?.toInt() ?? 0;
-        _goal = (data['goal'] as num?)?.toInt() ?? 5;
         _loading = false;
         _error = null;
       });
@@ -51,6 +49,7 @@ class _MentorReviewScreenState extends ConsumerState<MentorReviewScreen> {
       await _load();
     } on ApiException catch (error) {
       if (mounted) showAppMessage(context, error.message);
+      await _load();
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -68,7 +67,7 @@ class _MentorReviewScreenState extends ConsumerState<MentorReviewScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   children: [
-                    Text(l10n.reviewsProgress(_done, _goal), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.accent)),
+                    Text(l10n.reviewsToday(_done), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.accent)),
                     const SizedBox(height: 6),
                     Text(l10n.mentorDuty, style: const TextStyle(color: AppColors.muted, height: 1.35)),
                     const SizedBox(height: 18),
@@ -118,6 +117,10 @@ class _ReviewCard extends StatelessWidget {
           Text(item['title'] as String? ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
           Text(item['description'] as String? ?? '', style: const TextStyle(color: AppColors.muted, height: 1.35)),
+          if ((item['note'] as String?)?.isNotEmpty == true) ...[
+            const SizedBox(height: 8),
+            Text(item['note'] as String, style: const TextStyle(height: 1.35)),
+          ],
           if (photo != null) ...[
             const SizedBox(height: 12),
             ClipRRect(

@@ -83,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
       GoRoute(path: '/mentor', builder: (_, _) => const MentorScreen()),
+      GoRoute(path: '/reviews', builder: (_, _) => const MentorReviewScreen()),
       GoRoute(path: '/mentor/reviews', builder: (_, _) => const MentorReviewScreen()),
       GoRoute(path: '/mentor/challenge', builder: (_, _) => const CreateMissionScreen(mentor: true)),
     ],

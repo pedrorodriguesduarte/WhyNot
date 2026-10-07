@@ -241,13 +241,13 @@ abstract class AppLocalizations {
   /// No description provided for @pendingReviewTitle.
   ///
   /// In en, this message translates to:
-  /// **'Waiting on a mentor'**
+  /// **'Waiting for validation'**
   String get pendingReviewTitle;
 
   /// No description provided for @pendingReviewBody.
   ///
   /// In en, this message translates to:
-  /// **'Proof sent. XP lands when a mentor validates it.'**
+  /// **'Proof sent. XP lands when someone in the community validates it.'**
   String get pendingReviewBody;
 
   /// No description provided for @validateMissions.
@@ -256,11 +256,11 @@ abstract class AppLocalizations {
   /// **'Validate missions'**
   String get validateMissions;
 
-  /// No description provided for @reviewsProgress.
+  /// No description provided for @reviewsToday.
   ///
   /// In en, this message translates to:
-  /// **'{done} of {goal} today'**
-  String reviewsProgress(int done, int goal);
+  /// **'{count} validations today'**
+  String reviewsToday(int count);
 
   /// No description provided for @approveProof.
   ///
@@ -283,7 +283,7 @@ abstract class AppLocalizations {
   /// No description provided for @mentorDuty.
   ///
   /// In en, this message translates to:
-  /// **'Every mentor validates at least 5 missions a day.'**
+  /// **'Anyone can validate a proof. A mentor is not required.'**
   String get mentorDuty;
 
   /// No description provided for @noMentorMissions.
@@ -1297,7 +1297,7 @@ abstract class AppLocalizations {
   /// No description provided for @mentorOnlyCreates.
   ///
   /// In en, this message translates to:
-  /// **'Only mentors can create missions.'**
+  /// **'Mentors only create challenges.'**
   String get mentorOnlyCreates;
 
   /// No description provided for @mentorListTitle.

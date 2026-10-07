@@ -120,9 +120,23 @@ Gera um desafio para aquele tempo e lugar (`street`, `home`, `store`, `cafe`, `p
 { "photoUrl": "/uploads/arquivo.jpg", "latitude": -23.5, "longitude": -46.6, "confirmed": true }
 ```
 
+A prova entra na fila. O XP só entra depois da validação.
+
+`GET /missions/reviews` lista provas de outras pessoas. Qualquer conta autenticada valida. A própria prova não aparece.
+
+`POST /missions/reviews/:assignmentId`
+
+```json
+{ "decision": "APPROVED" }
+```
+
+`decision` também pode ser `REJECTED`. Duas pessoas na mesma prova: a primeira fecha, a segunda recebe `ALREADY_REVIEWED`. Validar a própria missão responde `SELF_REVIEW`.
+
 `POST /missions/:id/skip` cria o pagamento pendente do pulo. A confirmação é `POST /payments/:id/confirm`, que registra o skip e devolve a próxima missão.
 
 ## Mentor
+
+Mentor só cria desafio. Não valida prova e não tem cota diária.
 
 `GET /mentor/status`
 

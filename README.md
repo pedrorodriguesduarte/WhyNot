@@ -36,9 +36,9 @@ Flutter, Riverpod e go_router. O idioma segue o do aparelho: inglês, português
 | --- | --- |
 | Início | Perfil, XP e o pedido de missão |
 | Explorar | Jogadores e missões ranqueadas |
-| + | Criar uma missão |
+| + | Criar desafio. Só mentor |
 | Medalhas | Conquistas, rank e ranking |
-| Você | Perfil, histórico e mentor |
+| Você | Perfil, histórico, validação e mentor |
 
 Pedir uma missão abre duas portas: **missão do app** (tempo + lugar) ou **missão de mentor** (catálogo). A missão em si só aparece depois do pedido.
 
@@ -50,8 +50,8 @@ Node.js, Express e TypeScript. Cada área mora em `backend/src/modules`.
 | --- | --- |
 | `/auth` | Cadastro, login, refresh e senha |
 | `/users` | Perfil, preferências, histórico e conquistas |
-| `/missions` | Pedido, aceite, prova, nota e pulo |
-| `/mentor` | Status, desafios e criação de mentor |
+| `/missions` | Pedido, aceite, prova, validação da comunidade, nota e pulo |
+| `/mentor` | Status e criação de desafio |
 | `/payments` | Pulo e Mentor Premium |
 | `/uploads` | Foto e vídeo |
 | `/notifications` | Caixa do app |
@@ -76,6 +76,7 @@ sequenceDiagram
   participant P as Pessoa
   participant App as App
   participant API as API
+  participant C as Comunidade
 
   P->>App: Solicitar missão
   App->>P: App ou mentor
@@ -83,8 +84,12 @@ sequenceDiagram
   API-->>App: Missão oferecida
   P->>App: Aceitar e enviar prova
   App->>API: POST /missions/:id/complete
+  API-->>App: Prova na fila
+  C->>API: POST /missions/reviews/:id
   API-->>App: XP, nível e conquistas
 ```
+
+Mentor só publica desafio. A validação é de qualquer conta, menos a da própria prova.
 
 Lugares aceitos no pedido: `street`, `home`, `store`, `cafe`, `park`, `work`, `campus`, `mall`, `transit`, `restaurant`. A API também entende apelidos em português, como `casa` e `rua`.
 

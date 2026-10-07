@@ -68,11 +68,6 @@ export async function mentorStatus(userId: string) {
   const communityCompletions = created.length
     ? await prisma.missionCompletion.count({ where: { missionId: { in: created.map((item) => item.id) } } })
     : 0;
-  const today = new Date();
-  const start = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
-  const reviewsToday = await prisma.missionReview.count({
-    where: { reviewerId: userId, createdAt: { gte: start } },
-  });
 
   return {
     active: Boolean(mentor),
@@ -81,8 +76,6 @@ export async function mentorStatus(userId: string) {
     endsAt: mentor?.endsAt ?? null,
     createdMissions: created.length,
     communityCompletions,
-    reviewsToday,
-    reviewsGoal: 5,
     premiumPriceCents: await getNumber("mentor_premium_price_cents", 3990),
     lotteryPercent: await getNumber("mentor_lottery_percent", 10),
   };

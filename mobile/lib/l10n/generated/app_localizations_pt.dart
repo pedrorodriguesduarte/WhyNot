@@ -84,18 +84,18 @@ class AppLocalizationsPt extends AppLocalizations {
   String get liveMission => 'Missão em andamento';
 
   @override
-  String get pendingReviewTitle => 'Na fila do mentor';
+  String get pendingReviewTitle => 'Aguardando validação';
 
   @override
   String get pendingReviewBody =>
-      'A prova foi enviada. O XP entra quando um mentor validar.';
+      'A prova foi enviada. O XP entra quando alguém da comunidade validar.';
 
   @override
   String get validateMissions => 'Validar missões';
 
   @override
-  String reviewsProgress(int done, int goal) {
-    return '$done de $goal hoje';
+  String reviewsToday(int count) {
+    return '$count validações hoje';
   }
 
   @override
@@ -108,7 +108,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get reviewEmpty => 'Nenhuma prova esperando agora.';
 
   @override
-  String get mentorDuty => 'Cada mentor valida pelo menos 5 missões por dia.';
+  String get mentorDuty =>
+      'Qualquer pessoa valida a prova. Não precisa ser mentor.';
 
   @override
   String get noMentorMissions => 'Nenhuma missão de mentor no momento.';
@@ -653,7 +654,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get mentorNotYet => 'Ainda não';
 
   @override
-  String get mentorOnlyCreates => 'Somente mentores podem criar missões.';
+  String get mentorOnlyCreates => 'Mentores só criam os desafios.';
 
   @override
   String get mentorListTitle => 'Mentores';

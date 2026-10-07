@@ -86,6 +86,21 @@ missionsRouter.get(
 );
 
 missionsRouter.get(
+  "/reviews",
+  asyncHandler(async (req, res) => {
+    res.json(await missions.listPendingReviews(currentUserId(req)));
+  }),
+);
+
+missionsRouter.post(
+  "/reviews/:assignmentId",
+  asyncHandler(async (req, res) => {
+    const body = z.object({ decision: z.enum(["APPROVED", "REJECTED"]) }).parse(req.body);
+    res.json(await missions.reviewSubmission(currentUserId(req), req.params.assignmentId, body.decision));
+  }),
+);
+
+missionsRouter.get(
   "/explore",
   asyncHandler(async (req, res) => {
     const query = z

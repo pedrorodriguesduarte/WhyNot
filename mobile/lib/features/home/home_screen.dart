@@ -277,10 +277,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   OfflineBanner(visible: _offline),
                   const SizedBox(height: 22),
                   _ProgressLane(user: user),
-                  if (user.mentor.active) ...[
-                    const SizedBox(height: 14),
-                    _MentorDuty(onOpen: () => context.push('/mentor/reviews')),
-                  ],
+                  const SizedBox(height: 14),
+                  _ValidateCard(onOpen: () => context.push('/reviews')),
                   const SizedBox(height: 18),
                   for (final mission in _openMissions)
                     Padding(
@@ -454,8 +452,8 @@ class _LiveStrip extends StatelessWidget {
   }
 }
 
-class _MentorDuty extends StatelessWidget {
-  const _MentorDuty({required this.onOpen});
+class _ValidateCard extends StatelessWidget {
+  const _ValidateCard({required this.onOpen});
   final VoidCallback onOpen;
 
   @override
